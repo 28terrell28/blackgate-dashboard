@@ -206,6 +206,23 @@
   }
   .empty-state .display { font-size: 22px; color: var(--ink); margin-bottom: 6px; }
 
+  /* ---------- Pipeline group headers ---------- */
+  .group-header {
+    position: sticky; top: 64px; z-index: 10;
+    display: flex; align-items: center; justify-content: space-between;
+    font-family: 'DM Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em;
+    padding: 9px 16px; border-radius: 4px; margin: 22px 0 12px;
+    background: var(--surface);
+  }
+  .group-header:first-child { margin-top: 0; }
+  .group-header.group-high { background: var(--forest); color: #fff; }
+  .group-header.group-medium { background: var(--gold); color: var(--ink); }
+  .group-header.group-pass { background: #ded9cb; color: #5c584c; }
+  .group-count {
+    font-family: 'DM Mono', monospace; font-size: 10px;
+    background: rgba(255,255,255,0.25); padding: 2px 8px; border-radius: 10px;
+  }
+
   @media (max-width: 900px) {
     .stat-row { grid-template-columns: repeat(2, 1fr); }
     .fin-row { grid-template-columns: 1fr; }
@@ -331,7 +348,7 @@ function parseCSV(text) {
   }
   if (field.length || row.length) { row.push(field); rows.push(row); }
   if (!rows.length) return [];
-  const header = rows[0];
+  const header = rows[0].map(h => (h || '').trim());
   return rows.slice(1)
     .filter(r => r.some(c => c && c.trim() !== ''))
     .map(r => {
@@ -360,6 +377,25 @@ function moneyToNumber(s) {
   if (!s) return 0;
   const cleaned = s.replace(/[^0-9.]/g, '');
   return parseFloat(cleaned) || 0;
+}
+function formatMoney(n) {
+  if (n >= 1000000) return `$${(n / 1000000).toFixed(2)}M`;
+  if (n >= 1000) return `$${Math.round(n / 1000).toLocaleString()}K`;
+  return `$${Math.round(n).toLocaleString()}`;
+}
+function formatDateTime(raw) {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return raw; // fall back to raw string if unparseable
+  const datePart = d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  const hasTime = /T\d{2}:\d{2}/.test(raw);
+  if (!hasTime) return datePart; // older rows only stored a date, no time
+  const timePart = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  return `${datePart} at ${timePart}`;
+}
+function mapsLink(address) {
+  if (!address) return '';
+  return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}`;
 }
 function isUnknownName(name) { return !name || name.trim() === '' || name.startsWith('Unknown'); }
 function findReq(analysis, key) {
@@ -401,8 +437,7 @@ function renderOverview() {
 
   document.getElementById('statTotal').textContent = rows.length;
   document.getElementById('statHigh').textContent = high.length;
-  document.getElementById('statValue').textContent = totalValue >= 1000
-    ? `$${Math.round(totalValue / 1000)}K` : `$${Math.round(totalValue)}`;
+  document.getElementById('statValue').textContent = formatMoney(totalValue);
   document.getElementById('statContacts').textContent = DATA.contacts.length;
 
   const sorted = [...rows].sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || '')).slice(0, 6);
@@ -417,7 +452,20 @@ function renderPipeline() {
   const rows = [...DATA.rlpLog].sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || ''));
   const list = document.getElementById('pipelineList');
   if (!rows.length) { list.innerHTML = emptyState('No opportunities yet', 'Run the ingest workflow to populate the pipeline.'); return; }
-  list.innerHTML = rows.map(r => rlpCard(r, true)).join('');
+
+  const groups = [
+    { key: 'High', label: 'High Priority', cls: 'group-high' },
+    { key: 'Medium', label: 'Medium Priority', cls: 'group-medium' },
+    { key: 'Pass', label: 'Pass / Archived', cls: 'group-pass' },
+  ];
+  let html = '';
+  groups.forEach(g => {
+    const groupRows = rows.filter(r => r['Pursuit Score'] === g.key);
+    if (!groupRows.length) return;
+    html += `<div class="group-header ${g.cls}"><span>${esc(g.label)}</span><span class="group-count">${groupRows.length}</span></div>`;
+    html += `<div class="card-list" style="margin-bottom:28px;">${groupRows.map(r => rlpCard(r, true)).join('')}</div>`;
+  });
+  list.innerHTML = html;
   attachCardToggles(list);
 }
 
@@ -450,7 +498,7 @@ function rlpCard(r, expandable) {
         <div class="kv-grid">
           <div class="kv"><div class="k">Pursuit Type</div><div class="v">${esc(r['Pursuit Type'])}</div></div>
           <div class="kv"><div class="k">Lease Term</div><div class="v">${esc(term)}</div></div>
-          <div class="kv"><div class="k">Date Logged</div><div class="v">${esc(r['Date'])}</div></div>
+          <div class="kv"><div class="k">Date Logged</div><div class="v">${esc(formatDateTime(r['Date']))}</div></div>
           <div class="kv"><div class="k">Status</div><div class="v">${esc(r['Status'])}</div></div>
         </div>
         <div class="fin-row">
@@ -510,7 +558,10 @@ function buildingSub(b) {
       <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
         <div>
           <div style="font-size:15.5px; font-weight:600;">${esc(b['Rank'] ? b['Rank'] + '. ' : '')}${esc(b['Building Name'])}</div>
-          <div class="cell-muted" style="margin-top:2px;">${esc(b['Address'])} · ${esc(b['Type'])}</div>
+          <div class="cell-muted" style="margin-top:2px;">
+            ${b['Address'] ? `<a href="${mapsLink(b['Address'])}" target="_blank" rel="noopener" style="color:inherit; text-decoration:underline; text-decoration-color:var(--line);">${esc(b['Address'])}</a>` : esc(b['Address'])}
+            · ${esc(b['Type'])}
+          </div>
         </div>
         <span class="badge ${statusBadge}">${esc(b['Status'] || '—')}</span>
       </div>
