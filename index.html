@@ -1,0 +1,589 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blackgate MCL — Pipeline Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #b8963e;
+    --gold-soft: #d9c48f;
+    --ink: #0f0f0e;
+    --forest: #2a5c3f;
+    --forest-soft: #e3ede7;
+    --surface: #f5f4f0;
+    --surface-2: #ffffff;
+    --line: #e2ded4;
+    --muted: #7a7568;
+    --danger: #a5432f;
+    --danger-soft: #f3e4df;
+    --amber-soft: #f6ecd8;
+    --shadow: 0 1px 2px rgba(15,15,14,0.04), 0 8px 24px rgba(15,15,14,0.05);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0;
+    background: var(--surface);
+    color: var(--ink);
+    font-family: 'DM Sans', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3, .display {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 500;
+    letter-spacing: 0.01em;
+  }
+  .mono { font-family: 'DM Mono', monospace; letter-spacing: 0.02em; }
+  a { color: inherit; }
+
+  /* ---------- Top bar ---------- */
+  .topbar {
+    position: sticky; top: 0; z-index: 20;
+    background: var(--ink);
+    color: var(--surface);
+    padding: 0 32px;
+    display: flex; align-items: center; justify-content: space-between;
+    height: 64px;
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+  }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand .mark {
+    font-family: 'Cormorant Garamond', serif;
+    font-style: italic;
+    font-size: 22px;
+    color: var(--gold-soft);
+  }
+  .brand .name { font-size: 19px; font-weight: 500; letter-spacing: 0.02em; }
+  .brand .tag {
+    font-family: 'DM Mono', monospace;
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em;
+    color: rgba(245,244,240,0.5);
+    border-left: 1px solid rgba(255,255,255,0.15);
+    padding-left: 10px; margin-left: 2px;
+  }
+  .tabs { display: flex; gap: 4px; }
+  .tab {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em;
+    color: rgba(245,244,240,0.55);
+    background: none; border: none; cursor: pointer;
+    padding: 10px 16px; border-radius: 3px;
+    transition: color 0.15s, background 0.15s;
+  }
+  .tab:hover { color: var(--surface); background: rgba(255,255,255,0.06); }
+  .tab.active { color: var(--ink); background: var(--gold-soft); }
+  .status-line {
+    display: flex; align-items: center; gap: 10px;
+    font-family: 'DM Mono', monospace; font-size: 10.5px;
+    color: rgba(245,244,240,0.55);
+  }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--forest); flex-shrink: 0; }
+  .dot.loading { background: var(--gold); animation: pulse 1.1s infinite; }
+  .dot.error { background: var(--danger); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .refresh-btn {
+    background: none; border: 1px solid rgba(255,255,255,0.2); color: rgba(245,244,240,0.8);
+    font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.06em;
+    padding: 5px 10px; border-radius: 3px; cursor: pointer; text-transform: uppercase;
+  }
+  .refresh-btn:hover { border-color: var(--gold-soft); color: var(--gold-soft); }
+
+  /* ---------- Layout ---------- */
+  .page { max-width: 1180px; margin: 0 auto; padding: 36px 32px 80px; }
+  .view { display: none; }
+  .view.active { display: block; }
+  .section-title {
+    font-size: 26px; margin: 0 0 4px;
+  }
+  .section-sub {
+    font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.06em;
+    color: var(--muted); text-transform: uppercase; margin-bottom: 26px;
+  }
+
+  /* ---------- Stat cards ---------- */
+  .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 40px; }
+  .stat-card {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px;
+    padding: 20px 22px; box-shadow: var(--shadow);
+  }
+  .stat-card .num { font-family: 'Cormorant Garamond', serif; font-size: 38px; line-height: 1; color: var(--ink); }
+  .stat-card .num.gold { color: var(--gold); }
+  .stat-card .num.forest { color: var(--forest); }
+  .stat-card .label {
+    font-family: 'DM Mono', monospace; font-size: 10.5px; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--muted); margin-top: 6px;
+  }
+
+  /* ---------- Badges ---------- */
+  .badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.07em;
+    padding: 3px 9px; border-radius: 20px; white-space: nowrap;
+  }
+  .badge-high { background: var(--forest-soft); color: var(--forest); }
+  .badge-medium { background: var(--amber-soft); color: #8a6a1f; }
+  .badge-pass { background: #eeece5; color: var(--muted); }
+  .badge-unknown { background: var(--danger-soft); color: var(--danger); }
+  .badge-ready { background: var(--forest-soft); color: var(--forest); }
+  .badge-needs { background: var(--amber-soft); color: #8a6a1f; }
+  .badge-sent { background: #e6e9ee; color: #43506b; }
+
+  /* ---------- Cards (RLP / Building) ---------- */
+  .card-list { display: flex; flex-direction: column; gap: 14px; }
+  .card {
+    background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px;
+    box-shadow: var(--shadow); overflow: hidden;
+  }
+  .card-head {
+    padding: 18px 22px; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  }
+  .card-head:hover { background: #fbfaf7; }
+  .card-head-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .card-title { font-size: 19px; margin: 0; }
+  .card-meta {
+    font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted);
+    display: flex; gap: 14px; flex-wrap: wrap;
+  }
+  .card-head-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .chevron { color: var(--muted); font-size: 13px; transition: transform 0.15s; }
+  .card.open .chevron { transform: rotate(90deg); }
+  .card-body { display: none; border-top: 1px solid var(--line); padding: 20px 22px 24px; }
+  .card.open .card-body { display: block; }
+
+  .kv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .kv .k { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .kv .v { font-size: 14.5px; margin-top: 2px; }
+
+  .fin-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+  .fin-box { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 14px 16px; }
+  .fin-box .k { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .fin-box .v { font-family: 'DM Mono', monospace; font-size: 18px; margin-top: 4px; color: var(--forest); }
+
+  .summary-text { font-size: 14.5px; line-height: 1.6; color: #2c2b27; white-space: pre-wrap; }
+  .links-row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+  .link-pill {
+    font-family: 'DM Mono', monospace; font-size: 11px; text-decoration: none;
+    border: 1px solid var(--line); border-radius: 20px; padding: 6px 14px;
+    color: var(--ink); background: var(--surface);
+  }
+  .link-pill:hover { border-color: var(--gold); color: var(--gold); }
+
+  .building-sub {
+    margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--line);
+  }
+  .building-sub:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+  .contact-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+  .contact-box { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; }
+  .contact-box .role { font-family: 'DM Mono', monospace; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .contact-box .name { font-size: 14.5px; margin-top: 3px; }
+  .contact-box .detail { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .contact-box .unknown { color: var(--danger); font-style: italic; }
+
+  /* ---------- Filters + table (Contacts) ---------- */
+  .filters { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+  .filters input, .filters select {
+    font-family: 'DM Sans', sans-serif; font-size: 13.5px;
+    border: 1px solid var(--line); border-radius: 5px; padding: 9px 12px;
+    background: var(--surface-2);
+  }
+  .filters input { flex: 1; min-width: 200px; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface-2); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
+  thead th {
+    text-align: left; font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase;
+    letter-spacing: 0.06em; color: var(--muted); background: #fbfaf7;
+    padding: 12px 16px; border-bottom: 1px solid var(--line);
+  }
+  tbody td { padding: 12px 16px; font-size: 13.5px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fbfaf7; }
+  .cell-muted { color: var(--muted); font-family: 'DM Mono', monospace; font-size: 12px; }
+
+  .empty-state {
+    text-align: center; padding: 60px 20px; color: var(--muted);
+  }
+  .empty-state .display { font-size: 22px; color: var(--ink); margin-bottom: 6px; }
+
+  @media (max-width: 900px) {
+    .stat-row { grid-template-columns: repeat(2, 1fr); }
+    .fin-row { grid-template-columns: 1fr; }
+    .contact-pair { grid-template-columns: 1fr; }
+    .topbar { padding: 0 16px; flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 10px; gap: 10px; }
+    .tabs { order: 3; width: 100%; overflow-x: auto; }
+    .page { padding: 24px 16px 60px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="brand">
+    <span class="mark">B</span>
+    <span class="name">Blackgate MCL</span>
+    <span class="tag">Pipeline</span>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-view="overview">Overview</button>
+    <button class="tab" data-view="pipeline">Pipeline</button>
+    <button class="tab" data-view="buildings">Buildings</button>
+    <button class="tab" data-view="contacts">Contacts</button>
+  </div>
+  <div class="status-line">
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">Loading…</span>
+    <button class="refresh-btn" id="refreshBtn">Refresh</button>
+  </div>
+</div>
+
+<div class="page">
+
+  <!-- OVERVIEW -->
+  <div class="view active" id="view-overview">
+    <h2 class="section-title">Pipeline Overview</h2>
+    <div class="section-sub">Live from Blackgate MCL Pipeline · updated automatically</div>
+
+    <div class="stat-row">
+      <div class="stat-card"><div class="num" id="statTotal">—</div><div class="label">Opportunities Tracked</div></div>
+      <div class="stat-card"><div class="num forest" id="statHigh">—</div><div class="label">High Priority</div></div>
+      <div class="stat-card"><div class="num gold" id="statValue">—</div><div class="label">Est. Annual Revenue (Active)</div></div>
+      <div class="stat-card"><div class="num" id="statContacts">—</div><div class="label">Contacts on File</div></div>
+    </div>
+
+    <h3 style="font-size:19px; margin-bottom:14px;">Latest Opportunities</h3>
+    <div class="card-list" id="overviewList"></div>
+  </div>
+
+  <!-- PIPELINE -->
+  <div class="view" id="view-pipeline">
+    <h2 class="section-title">RLP Pipeline</h2>
+    <div class="section-sub">Every solicitation identified, most recent first</div>
+    <div class="card-list" id="pipelineList"></div>
+  </div>
+
+  <!-- BUILDINGS -->
+  <div class="view" id="view-buildings">
+    <h2 class="section-title">Candidate Buildings</h2>
+    <div class="section-sub">Grouped by opportunity, with owner &amp; broker contact status</div>
+    <div class="card-list" id="buildingsList"></div>
+  </div>
+
+  <!-- CONTACTS -->
+  <div class="view" id="view-contacts">
+    <h2 class="section-title">Contact Directory</h2>
+    <div class="section-sub">Owners, brokers, and market contacts — deduplicated</div>
+    <div class="filters">
+      <input type="text" id="contactSearch" placeholder="Search name, company, or market…">
+      <select id="contactTypeFilter">
+        <option value="">All types</option>
+        <option value="Owner">Owner</option>
+        <option value="Broker">Broker</option>
+      </select>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Name</th><th>Company</th><th>Market</th><th>Type</th>
+          <th>Email</th><th>Phone</th><th>Confidence</th><th>Touches</th>
+        </tr>
+      </thead>
+      <tbody id="contactsBody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================
+   CONFIG — set your Google Sheet ID here (from the sheet's URL)
+   ============================================================ */
+const SHEET_ID = "1MbEVAtTwuUoQsMQ2xT_6UuKnPX4_soQLIttaByWVVXk"; // <-- replace if needed
+const TABS = {
+  rlpLog: "RLP Log",
+  buildings: "Buildings",
+  contacts: "Contacts",
+  outreach: "Outreach Log",
+};
+const REFRESH_MS = 5 * 60 * 1000; // auto-refresh every 5 minutes
+
+function csvUrl(sheetName) {
+  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}`;
+}
+
+/* ---------- Minimal RFC4180-ish CSV parser (handles quotes, commas, newlines in fields) ---------- */
+function parseCSV(text) {
+  const rows = [];
+  let row = [], field = '', inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i], next = text[i + 1];
+    if (inQuotes) {
+      if (c === '"' && next === '"') { field += '"'; i++; }
+      else if (c === '"') { inQuotes = false; }
+      else { field += c; }
+    } else {
+      if (c === '"') inQuotes = true;
+      else if (c === ',') { row.push(field); field = ''; }
+      else if (c === '\r') { /* skip */ }
+      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
+      else field += c;
+    }
+  }
+  if (field.length || row.length) { row.push(field); rows.push(row); }
+  if (!rows.length) return [];
+  const header = rows[0];
+  return rows.slice(1)
+    .filter(r => r.some(c => c && c.trim() !== ''))
+    .map(r => {
+      const obj = {};
+      header.forEach((h, idx) => { obj[h] = r[idx] !== undefined ? r[idx] : ''; });
+      return obj;
+    });
+}
+
+async function fetchTab(sheetName) {
+  const res = await fetch(csvUrl(sheetName), { cache: 'no-store' });
+  if (!res.ok) throw new Error(`Could not load "${sheetName}" (${res.status})`);
+  const text = await res.text();
+  return parseCSV(text);
+}
+
+/* ---------- Helpers ---------- */
+function safeJSON(str) { try { return JSON.parse(str); } catch { return null; } }
+function esc(s) { return (s || '').toString().replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function pursuitBadgeClass(score) {
+  if (score === 'High') return 'badge-high';
+  if (score === 'Medium') return 'badge-medium';
+  return 'badge-pass';
+}
+function moneyToNumber(s) {
+  if (!s) return 0;
+  const cleaned = s.replace(/[^0-9.]/g, '');
+  return parseFloat(cleaned) || 0;
+}
+function isUnknownName(name) { return !name || name.trim() === '' || name.startsWith('Unknown'); }
+function findReq(analysis, key) {
+  const reqs = (analysis && analysis.key_requirements) || [];
+  const hit = reqs.find(r => r.key === key);
+  return hit ? hit.value : '—';
+}
+
+/* ---------- State ---------- */
+let DATA = { rlpLog: [], buildings: [], contacts: [], outreach: [] };
+
+async function loadAll() {
+  setStatus('loading', 'Loading pipeline data…');
+  try {
+    const [rlpLog, buildings, contacts, outreach] = await Promise.all([
+      fetchTab(TABS.rlpLog), fetchTab(TABS.buildings), fetchTab(TABS.contacts), fetchTab(TABS.outreach),
+    ]);
+    DATA = { rlpLog, buildings, contacts, outreach };
+    renderOverview(); renderPipeline(); renderBuildings(); renderContacts();
+    setStatus('ok', `Updated ${new Date().toLocaleTimeString()}`);
+  } catch (err) {
+    console.error(err);
+    setStatus('error', 'Could not load data — check sheet sharing settings');
+  }
+}
+
+function setStatus(state, text) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'dot' + (state === 'loading' ? ' loading' : state === 'error' ? ' error' : '');
+  document.getElementById('statusText').textContent = text;
+}
+
+/* ---------- Overview ---------- */
+function renderOverview() {
+  const rows = DATA.rlpLog;
+  const active = rows.filter(r => r['Status'] !== 'Archived');
+  const high = rows.filter(r => r['Pursuit Score'] === 'High');
+  const totalValue = active.reduce((sum, r) => sum + moneyToNumber(r['Blackgate Annual']), 0);
+
+  document.getElementById('statTotal').textContent = rows.length;
+  document.getElementById('statHigh').textContent = high.length;
+  document.getElementById('statValue').textContent = totalValue >= 1000
+    ? `$${Math.round(totalValue / 1000)}K` : `$${Math.round(totalValue)}`;
+  document.getElementById('statContacts').textContent = DATA.contacts.length;
+
+  const sorted = [...rows].sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || '')).slice(0, 6);
+  const list = document.getElementById('overviewList');
+  if (!sorted.length) { list.innerHTML = emptyState('No opportunities yet', 'New RLPs will appear here as the pipeline finds them.'); return; }
+  list.innerHTML = sorted.map(r => rlpCard(r, false)).join('');
+  attachCardToggles(list);
+}
+
+/* ---------- Pipeline ---------- */
+function renderPipeline() {
+  const rows = [...DATA.rlpLog].sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || ''));
+  const list = document.getElementById('pipelineList');
+  if (!rows.length) { list.innerHTML = emptyState('No opportunities yet', 'Run the ingest workflow to populate the pipeline.'); return; }
+  list.innerHTML = rows.map(r => rlpCard(r, true)).join('');
+  attachCardToggles(list);
+}
+
+function rlpCard(r, expandable) {
+  const analysis = safeJSON(r['Raw JSON']) || {};
+  const badge = pursuitBadgeClass(r['Pursuit Score']);
+  const sf = findReq(analysis, 'ABOA SF');
+  const term = findReq(analysis, 'Lease term');
+  const summary = analysis.decision_summary || '';
+  const samUrl = r['Notes'] || '';
+  return `
+    <div class="card">
+      <div class="card-head" data-toggle>
+        <div class="card-head-main">
+          <h3 class="card-title">${esc(r['Title'] || r['Solicitation ID'])}</h3>
+          <div class="card-meta">
+            <span>${esc(r['Location'])}</span>
+            <span>·</span>
+            <span class="mono">${esc(r['Solicitation ID'])}</span>
+            <span>·</span>
+            <span>${esc(sf)}</span>
+          </div>
+        </div>
+        <div class="card-head-right">
+          <span class="badge ${badge}">${esc(r['Pursuit Score'])}</span>
+          <span class="chevron">▸</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="kv-grid">
+          <div class="kv"><div class="k">Pursuit Type</div><div class="v">${esc(r['Pursuit Type'])}</div></div>
+          <div class="kv"><div class="k">Lease Term</div><div class="v">${esc(term)}</div></div>
+          <div class="kv"><div class="k">Date Logged</div><div class="v">${esc(r['Date'])}</div></div>
+          <div class="kv"><div class="k">Status</div><div class="v">${esc(r['Status'])}</div></div>
+        </div>
+        <div class="fin-row">
+          <div class="fin-box"><div class="k">GSA Annual Rent</div><div class="v">${esc(r['GSA Annual Rent'] || '—')}</div></div>
+          <div class="fin-box"><div class="k">Blackgate Annual</div><div class="v">${esc(r['Blackgate Annual'] || '—')}</div></div>
+          <div class="fin-box"><div class="k">Firm Term Total</div><div class="v">${esc(r['Firm Term Total'] || '—')}</div></div>
+        </div>
+        ${summary ? `<div class="summary-text">${esc(summary)}</div>` : ''}
+        <div class="links-row">
+          ${samUrl ? `<a class="link-pill" href="${esc(samUrl)}" target="_blank" rel="noopener">SAM.gov Listing ↗</a>` : ''}
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ---------- Buildings ---------- */
+function renderBuildings() {
+  const groups = {};
+  DATA.buildings.forEach(b => {
+    const key = b['RLP ID'] || '—';
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(b);
+  });
+  const rlpByID = {};
+  DATA.rlpLog.forEach(r => { rlpByID[r['Solicitation ID']] = r; });
+
+  const list = document.getElementById('buildingsList');
+  const keys = Object.keys(groups);
+  if (!keys.length) { list.innerHTML = emptyState('No buildings yet', 'Candidate buildings appear here once an RLP is analyzed.'); return; }
+
+  list.innerHTML = keys.map(rlpId => {
+    const rlp = rlpByID[rlpId];
+    const title = rlp ? (rlp['Title'] || rlpId) : rlpId;
+    const location = rlp ? rlp['Location'] : '';
+    const buildingsHtml = groups[rlpId].map(b => buildingSub(b)).join('');
+    return `
+      <div class="card">
+        <div class="card-head" data-toggle>
+          <div class="card-head-main">
+            <h3 class="card-title">${esc(title)}</h3>
+            <div class="card-meta"><span>${esc(location)}</span><span>·</span><span class="mono">${esc(rlpId)}</span><span>·</span><span>${groups[rlpId].length} candidate${groups[rlpId].length > 1 ? 's' : ''}</span></div>
+          </div>
+          <div class="card-head-right"><span class="chevron">▸</span></div>
+        </div>
+        <div class="card-body">${buildingsHtml}</div>
+      </div>`;
+  }).join('');
+  attachCardToggles(list);
+}
+
+function buildingSub(b) {
+  const ownerUnknown = isUnknownName(b['Owner Name']);
+  const brokerUnknown = isUnknownName(b['Broker Name']);
+  const statusBadge = /ready/i.test(b['Status']) ? 'badge-ready' : /sent/i.test(b['Status']) ? 'badge-sent' : 'badge-needs';
+  return `
+    <div class="building-sub">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
+        <div>
+          <div style="font-size:15.5px; font-weight:600;">${esc(b['Rank'] ? b['Rank'] + '. ' : '')}${esc(b['Building Name'])}</div>
+          <div class="cell-muted" style="margin-top:2px;">${esc(b['Address'])} · ${esc(b['Type'])}</div>
+        </div>
+        <span class="badge ${statusBadge}">${esc(b['Status'] || '—')}</span>
+      </div>
+      <div class="contact-pair">
+        <div class="contact-box">
+          <div class="role">Owner</div>
+          <div class="name ${ownerUnknown ? 'unknown' : ''}">${esc(b['Owner Name'] || 'Not identified')}</div>
+          ${!ownerUnknown ? `<div class="detail">${esc(b['Owner Email'] || 'no email found')} ${b['Owner Phone'] ? '· ' + esc(b['Owner Phone']) : ''}</div>` : ''}
+        </div>
+        <div class="contact-box">
+          <div class="role">Broker</div>
+          <div class="name ${brokerUnknown ? 'unknown' : ''}">${esc(b['Broker Name'] || 'Not identified')}</div>
+          ${!brokerUnknown ? `<div class="detail">${esc(b['Broker Email'] || 'no email found')} ${b['Broker Phone'] ? '· ' + esc(b['Broker Phone']) : ''}</div>` : ''}
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ---------- Contacts ---------- */
+function renderContacts() {
+  applyContactFilters();
+}
+function applyContactFilters() {
+  const q = (document.getElementById('contactSearch').value || '').toLowerCase();
+  const type = document.getElementById('contactTypeFilter').value;
+  const rows = DATA.contacts.filter(c => {
+    const matchesQ = !q || [c['Name'], c['Company'], c['Market']].some(v => (v || '').toLowerCase().includes(q));
+    const matchesType = !type || c['Type'] === type;
+    return matchesQ && matchesType;
+  });
+  const body = document.getElementById('contactsBody');
+  if (!rows.length) {
+    body.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--muted); padding:32px;">No contacts match this filter.</td></tr>`;
+    return;
+  }
+  body.innerHTML = rows.map(c => `
+    <tr>
+      <td>${esc(c['Name'])}</td>
+      <td>${esc(c['Company'])}</td>
+      <td>${esc(c['Market'])}</td>
+      <td>${esc(c['Type'])}</td>
+      <td class="cell-muted">${esc(c['Email'] || '—')}</td>
+      <td class="cell-muted">${esc(c['Phone'] || '—')}</td>
+      <td>${esc(c['Confidence'] || '—')}</td>
+      <td class="cell-muted">${esc(c['Total Emails'] || '0')}</td>
+    </tr>`).join('');
+}
+
+/* ---------- Shared UI helpers ---------- */
+function emptyState(title, sub) {
+  return `<div class="empty-state"><div class="display">${esc(title)}</div><div>${esc(sub)}</div></div>`;
+}
+function attachCardToggles(container) {
+  container.querySelectorAll('[data-toggle]').forEach(head => {
+    head.addEventListener('click', () => head.closest('.card').classList.toggle('open'));
+  });
+}
+
+/* ---------- Nav + init ---------- */
+document.querySelectorAll('.tab').forEach(tab => {
+  tab.addEventListener('click', () => {
+    document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+    document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+    tab.classList.add('active');
+    document.getElementById('view-' + tab.dataset.view).classList.add('active');
+  });
+});
+document.getElementById('refreshBtn').addEventListener('click', loadAll);
+document.getElementById('contactSearch').addEventListener('input', applyContactFilters);
+document.getElementById('contactTypeFilter').addEventListener('change', applyContactFilters);
+
+loadAll();
+setInterval(loadAll, REFRESH_MS);
+</script>
+</body>
+</html>
