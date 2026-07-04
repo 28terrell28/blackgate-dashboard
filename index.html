@@ -313,9 +313,14 @@
 
 <script>
 /* ============================================================
-   CONFIG — set your Google Sheet ID here (from the sheet's URL)
+   CONFIG
    ============================================================ */
 const SHEET_ID = "1MbEVAtTwuUoQsMQ2xT_6UuKnPX4_soQLIttaByWVVXk"; // <-- replace if needed
+// A Sheets API key restricted to read-only access on a PUBLIC sheet — this
+// can only ever view data that's already shared "anyone with the link," it
+// cannot write/edit anything, so it's safe to include in client-side code.
+// See README notes below for how to generate this.
+const API_KEY = "AIzaSyD3l9FesyfenesUR0YMGoyEqirTvfy5Cdg";
 const TABS = {
   rlpLog: "RLP Log",
   buildings: "Buildings",
@@ -324,45 +329,28 @@ const TABS = {
 };
 const REFRESH_MS = 5 * 60 * 1000; // auto-refresh every 5 minutes
 
-function csvUrl(sheetName) {
-  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=${encodeURIComponent(sheetName)}`;
-}
-
-/* ---------- Minimal RFC4180-ish CSV parser (handles quotes, commas, newlines in fields) ---------- */
-function parseCSV(text) {
-  const rows = [];
-  let row = [], field = '', inQuotes = false;
-  for (let i = 0; i < text.length; i++) {
-    const c = text[i], next = text[i + 1];
-    if (inQuotes) {
-      if (c === '"' && next === '"') { field += '"'; i++; }
-      else if (c === '"') { inQuotes = false; }
-      else { field += c; }
-    } else {
-      if (c === '"') inQuotes = true;
-      else if (c === ',') { row.push(field); field = ''; }
-      else if (c === '\r') { /* skip */ }
-      else if (c === '\n') { row.push(field); rows.push(row); row = []; field = ''; }
-      else field += c;
-    }
+/* ---------- Data fetch via Sheets API v4 (handles multi-line cells correctly,
+   unlike the old gviz CSV export trick, which mangles long text with embedded
+   line breaks such as the email draft columns) ---------- */
+async function fetchTab(sheetName) {
+  const range = encodeURIComponent(`${sheetName}!A1:ZZ20000`);
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${range}?key=${API_KEY}`;
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Could not load "${sheetName}" (${res.status}): ${body.slice(0, 200)}`);
   }
-  if (field.length || row.length) { row.push(field); rows.push(row); }
+  const data = await res.json();
+  const rows = data.values || [];
   if (!rows.length) return [];
   const header = rows[0].map(h => (h || '').trim());
   return rows.slice(1)
-    .filter(r => r.some(c => c && c.trim() !== ''))
+    .filter(r => r.some(c => c && c.toString().trim() !== ''))
     .map(r => {
       const obj = {};
       header.forEach((h, idx) => { obj[h] = r[idx] !== undefined ? r[idx] : ''; });
       return obj;
     });
-}
-
-async function fetchTab(sheetName) {
-  const res = await fetch(csvUrl(sheetName), { cache: 'no-store' });
-  if (!res.ok) throw new Error(`Could not load "${sheetName}" (${res.status})`);
-  const text = await res.text();
-  return parseCSV(text);
 }
 
 /* ---------- Helpers ---------- */
