@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Blackgate MCL — Pipeline Dashboard</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,400&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --gold: #b8963e; --gold-soft: #d9c48f; --ink: #0f0f0e;
+    --forest: #2a5c3f; --forest-soft: #e3ede7;
+    --surface: #f5f4f0; --surface-2: #ffffff; --line: #e2ded4; --muted: #7a7568;
+    --danger: #a5432f; --danger-soft: #f3e4df; --amber-soft: #f6ecd8;
+    --shadow: 0 1px 2px rgba(15,15,14,0.04), 0 8px 24px rgba(15,15,14,0.05);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; background: var(--surface); color: var(--ink); font-family: 'DM Sans', sans-serif; -webkit-font-smoothing: antialiased; }
+  h1, h2, h3, .display { font-family: 'Cormorant Garamond', serif; font-weight: 500; letter-spacing: 0.01em; }
+  .mono { font-family: 'DM Mono', monospace; letter-spacing: 0.02em; }
+  a { color: inherit; }
+  ul.blt { margin: 0; padding-left: 18px; }
+  ul.blt li { font-size: 13.5px; line-height: 1.55; margin-bottom: 4px; }
+  ul.blt li::marker { color: var(--gold); }
+
+  .topbar { position: sticky; top: 0; z-index: 20; background: var(--ink); color: var(--surface); padding: 0 32px; display: flex; align-items: center; justify-content: space-between; height: 64px; border-bottom: 1px solid rgba(255,255,255,0.08); }
+  .brand { display: flex; align-items: baseline; gap: 10px; }
+  .brand .name { font-family: 'Cormorant Garamond', serif; font-size: 20px; font-weight: 500; letter-spacing: 0.02em; }
+  .brand .tag { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.12em; color: rgba(245,244,240,0.5); border-left: 1px solid rgba(255,255,255,0.15); padding-left: 10px; margin-left: 2px; }
+  .tabs { display: flex; gap: 4px; }
+  .tab { font-family: 'DM Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: rgba(245,244,240,0.55); background: none; border: none; cursor: pointer; padding: 10px 16px; border-radius: 3px; transition: color 0.15s, background 0.15s; }
+  .tab:hover { color: var(--surface); background: rgba(255,255,255,0.06); }
+  .tab.active { color: var(--ink); background: var(--gold-soft); }
+  .status-line { display: flex; align-items: center; gap: 10px; font-family: 'DM Mono', monospace; font-size: 10.5px; color: rgba(245,244,240,0.55); }
+  .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--forest); flex-shrink: 0; }
+  .dot.loading { background: var(--gold); animation: pulse 1.1s infinite; }
+  .dot.error { background: var(--danger); }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.3; } }
+  .refresh-btn { background: none; border: 1px solid rgba(255,255,255,0.2); color: rgba(245,244,240,0.8); font-family: 'DM Mono', monospace; font-size: 10px; letter-spacing: 0.06em; padding: 5px 10px; border-radius: 3px; cursor: pointer; text-transform: uppercase; }
+  .refresh-btn:hover { border-color: var(--gold-soft); color: var(--gold-soft); }
+
+  .page { max-width: 1180px; margin: 0 auto; padding: 36px 32px 80px; }
+  .view { display: none; } .view.active { display: block; }
+  .section-title { font-size: 26px; margin: 0 0 4px; }
+  .section-sub { font-family: 'DM Mono', monospace; font-size: 11px; letter-spacing: 0.06em; color: var(--muted); text-transform: uppercase; margin-bottom: 26px; }
+
+  .stat-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 16px; margin-bottom: 40px; }
+  .stat-card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; padding: 20px 22px; box-shadow: var(--shadow); }
+  .stat-card .num { font-family: 'Cormorant Garamond', serif; font-size: 38px; line-height: 1; color: var(--ink); }
+  .stat-card .num.gold { color: var(--gold); } .stat-card .num.forest { color: var(--forest); }
+  .stat-card .label { font-family: 'DM Mono', monospace; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin-top: 6px; }
+
+  .badge { display: inline-flex; align-items: center; gap: 5px; font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.07em; padding: 3px 9px; border-radius: 20px; white-space: nowrap; }
+  .badge-high { background: var(--forest-soft); color: var(--forest); }
+  .badge-medium { background: var(--amber-soft); color: #8a6a1f; }
+  .badge-pass { background: #eeece5; color: var(--muted); }
+  .badge-ready { background: var(--forest-soft); color: var(--forest); }
+  .badge-needs { background: var(--amber-soft); color: #8a6a1f; }
+  .badge-sent { background: #e6e9ee; color: #43506b; }
+
+  .card-list { display: flex; flex-direction: column; gap: 14px; }
+  .card { background: var(--surface-2); border: 1px solid var(--line); border-radius: 6px; box-shadow: var(--shadow); overflow: hidden; scroll-margin-top: 80px; }
+  .card.flash { animation: flash 1.4s ease; }
+  @keyframes flash { 0% { box-shadow: 0 0 0 3px var(--gold); } 100% { box-shadow: var(--shadow); } }
+  .card-head { padding: 18px 22px; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  .card-head:hover { background: #fbfaf7; }
+  .card-head-main { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .card-title { font-size: 19px; margin: 0; }
+  .card-meta { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); display: flex; gap: 14px; flex-wrap: wrap; }
+  .card-head-right { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .chevron { color: var(--muted); font-size: 13px; transition: transform 0.15s; }
+  .card.open .chevron { transform: rotate(90deg); }
+  .card-body { display: none; border-top: 1px solid var(--line); padding: 20px 22px 24px; }
+  .card.open .card-body { display: block; }
+
+  .quick-take { font-size: 15px; line-height: 1.5; color: #2c2b27; background: var(--surface); border-left: 3px solid var(--gold); padding: 10px 14px; border-radius: 0 4px 4px 0; margin-bottom: 18px; }
+
+  .kv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; margin-bottom: 18px; }
+  .kv .k { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .kv .v { font-size: 14.5px; margin-top: 2px; }
+
+  .fin-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+  .fin-box { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 14px 16px; }
+  .fin-box .k { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .fin-box .v { font-family: 'DM Mono', monospace; font-size: 18px; margin-top: 4px; color: var(--forest); }
+
+  .subhead { font-family: 'DM Mono', monospace; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 18px 0 8px; }
+  .subhead:first-child { margin-top: 0; }
+  .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .narrative-text { font-size: 13.5px; line-height: 1.6; color: #55524a; margin-top: 6px; }
+
+  .links-row { display: flex; gap: 10px; margin-top: 18px; flex-wrap: wrap; }
+  .link-pill { font-family: 'DM Mono', monospace; font-size: 11px; text-decoration: none; border: 1px solid var(--line); border-radius: 20px; padding: 6px 14px; color: var(--ink); background: var(--surface); cursor: pointer; }
+  .link-pill:hover { border-color: var(--gold); color: var(--gold); }
+  .link-pill.solid { background: var(--forest); color: #fff; border-color: var(--forest); }
+  .link-pill.solid:hover { color: #fff; opacity: 0.9; }
+
+  .building-sub { margin-top: 16px; padding-top: 16px; border-top: 1px dashed var(--line); }
+  .building-sub:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+  .contact-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px; }
+  .contact-box { background: var(--surface); border: 1px solid var(--line); border-radius: 5px; padding: 12px 14px; }
+  .contact-box .role { font-family: 'DM Mono', monospace; font-size: 9.5px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .contact-box .name { font-size: 14.5px; margin-top: 3px; }
+  .contact-box .detail { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+  .contact-box .unknown { color: var(--danger); font-style: italic; }
+
+  .filter-banner { display: flex; align-items: center; justify-content: space-between; background: var(--forest-soft); color: var(--forest); border-radius: 6px; padding: 10px 16px; margin-bottom: 16px; font-family: 'DM Mono', monospace; font-size: 12px; }
+  .filter-banner button { font-family: 'DM Mono', monospace; font-size: 11px; background: none; border: 1px solid var(--forest); color: var(--forest); border-radius: 20px; padding: 4px 12px; cursor: pointer; }
+
+  .filters { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; }
+  .filters input, .filters select { font-family: 'DM Sans', sans-serif; font-size: 13.5px; border: 1px solid var(--line); border-radius: 5px; padding: 9px 12px; background: var(--surface-2); }
+  .filters input { flex: 1; min-width: 200px; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface-2); border-radius: 6px; overflow: hidden; box-shadow: var(--shadow); }
+  thead th { text-align: left; font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); background: #fbfaf7; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  tbody td { padding: 12px 16px; font-size: 13.5px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tbody tr:last-child td { border-bottom: none; }
+  tbody tr:hover { background: #fbfaf7; }
+  .cell-muted { color: var(--muted); font-family: 'DM Mono', monospace; font-size: 12px; }
+  .rlp-pill { display: inline-block; font-family: 'DM Mono', monospace; font-size: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 2px 8px; margin: 2px 4px 2px 0; cursor: pointer; }
+  .rlp-pill:hover { border-color: var(--gold); color: var(--gold); }
+
+  .empty-state { text-align: center; padding: 60px 20px; color: var(--muted); }
+  .empty-state .display { font-size: 22px; color: var(--ink); margin-bottom: 6px; }
+
+  .group-header { position: sticky; top: 64px; z-index: 10; display: flex; align-items: center; justify-content: space-between; font-family: 'DM Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em; padding: 9px 16px; border-radius: 4px; margin: 22px 0 12px; background: var(--surface); }
+  .group-header:first-child { margin-top: 0; }
+  .group-header.group-high { background: var(--forest); color: #fff; }
+  .group-header.group-medium { background: var(--gold); color: var(--ink); }
+  .group-header.group-pass { background: #ded9cb; color: #5c584c; }
+  .group-count { font-family: 'DM Mono', monospace; font-size: 10px; background: rgba(255,255,255,0.25); padding: 2px 8px; border-radius: 10px; }
+
+  /* ---------- Auth overlay ---------- */
+  .auth-overlay { position: fixed; inset: 0; background: var(--ink); z-index: 100; display: flex; align-items: center; justify-content: center; }
+  .auth-box { background: var(--surface-2); border-radius: 8px; padding: 36px 40px; width: 320px; box-shadow: var(--shadow); text-align: center; }
+  .auth-box .display { font-size: 26px; margin-bottom: 4px; }
+  .auth-box .sub { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 20px; }
+  .auth-box input { width: 100%; font-size: 14px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 5px; margin-bottom: 12px; }
+  .auth-box button { width: 100%; font-family: 'DM Mono', monospace; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; padding: 11px; border-radius: 5px; border: none; background: var(--forest); color: #fff; cursor: pointer; }
+  .auth-box button:hover { opacity: 0.9; }
+  .auth-error { color: var(--danger); font-size: 12.5px; margin-top: 10px; min-height: 16px; }
+
+  /* ---------- Modal ---------- */
+  .modal-backdrop { position: fixed; inset: 0; background: rgba(15,15,14,0.55); z-index: 90; display: flex; align-items: flex-start; justify-content: center; padding: 60px 20px; overflow-y: auto; }
+  .modal-backdrop.hidden { display: none; }
+  .modal-box { background: var(--surface-2); border-radius: 8px; width: 100%; max-width: 640px; box-shadow: var(--shadow); }
+  .modal-head { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid var(--line); }
+  .modal-head h3 { font-size: 20px; margin: 0; }
+  .modal-close { background: none; border: none; font-size: 20px; cursor: pointer; color: var(--muted); }
+  .modal-body { padding: 22px 24px; }
+  .modal-body textarea { width: 100%; font-family: 'DM Sans', sans-serif; font-size: 13.5px; border: 1px solid var(--line); border-radius: 5px; padding: 10px 12px; resize: vertical; }
+  .modal-body input[type=text] { width: 100%; font-family: 'DM Sans', sans-serif; font-size: 13.5px; border: 1px solid var(--line); border-radius: 5px; padding: 9px 12px; margin-bottom: 10px; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; margin-top: 16px; }
+  .btn { font-family: 'DM Mono', monospace; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; padding: 9px 18px; border-radius: 5px; border: 1px solid var(--line); background: var(--surface); cursor: pointer; }
+  .btn.primary { background: var(--forest); color: #fff; border-color: var(--forest); }
+  .btn.primary:hover { opacity: 0.9; }
+  .btn:disabled { opacity: 0.5; cursor: default; }
+  .msg-ok { color: var(--forest); font-size: 12.5px; margin-top: 10px; }
+  .msg-err { color: var(--danger); font-size: 12.5px; margin-top: 10px; }
+
+  /* ---------- Status select + outreach panel ---------- */
+  .status-select { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.05em; padding: 4px 8px; border-radius: 20px; border: 1px solid var(--line); background: var(--surface-2); cursor: pointer; }
+  .outreach-panel { margin-top: 14px; padding: 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 5px; }
+  .outreach-field { margin-bottom: 10px; }
+  .outreach-field label { display: flex; align-items: center; gap: 6px; font-family: 'DM Mono', monospace; font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 4px; }
+  .outreach-field input[type=text], .outreach-field textarea { width: 100%; font-family: 'DM Sans', sans-serif; font-size: 13px; border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; }
+  .outreach-field textarea { min-height: 140px; }
+  .new-rlp-btn { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; padding: 6px 12px; border-radius: 3px; border: 1px solid var(--gold-soft); background: none; color: var(--gold-soft); cursor: pointer; }
+  .new-rlp-btn:hover { background: var(--gold-soft); color: var(--ink); }
+
+  @media (max-width: 900px) {
+    .stat-row { grid-template-columns: repeat(2, 1fr); }
+    .fin-row { grid-template-columns: 1fr; }
+    .contact-pair, .two-col { grid-template-columns: 1fr; }
+    .topbar { padding: 0 16px; flex-wrap: wrap; height: auto; padding-top: 10px; padding-bottom: 10px; gap: 10px; }
+    .tabs { order: 3; width: 100%; overflow-x: auto; }
+    .page { padding: 24px 16px 60px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="auth-overlay" id="authOverlay">
+  <div class="auth-box">
+    <div class="display">Blackgate MCL</div>
+    <div class="sub">Team Access</div>
+    <input type="password" id="authPassword" placeholder="Password" autocomplete="current-password">
+    <button onclick="doLogin()">Sign In</button>
+    <div class="auth-error" id="authError"></div>
+  </div>
+</div>
+
+<div class="modal-backdrop hidden" id="modalBackdrop">
+  <div class="modal-box">
+    <div class="modal-head">
+      <h3 id="modalTitle"></h3>
+      <button class="modal-close" onclick="closeModal()">×</button>
+    </div>
+    <div class="modal-body" id="modalBody"></div>
+  </div>
+</div>
+
+<div class="topbar">
+  <div class="brand">
+    <span class="name">Blackgate MCL</span>
+    <span class="tag">Pipeline</span>
+  </div>
+  <div class="tabs">
+    <button class="tab active" data-view="overview">Overview</button>
+    <button class="tab" data-view="pipeline">Pipeline</button>
+    <button class="tab" data-view="buildings">Buildings</button>
+    <button class="tab" data-view="contacts">Contacts</button>
+  </div>
+  <div class="status-line">
+    <button class="new-rlp-btn" onclick="openNewRlpModal()">+ Submit RLP</button>
+    <span class="dot" id="statusDot"></span>
+    <span id="statusText">Loading…</span>
+    <button class="refresh-btn" id="refreshBtn">Refresh</button>
+  </div>
+</div>
+
+<div class="page">
+
+  <div class="view active" id="view-overview">
+    <h2 class="section-title">Pipeline Overview</h2>
+    <div class="section-sub">Live from Blackgate MCL Pipeline · updated automatically</div>
+    <div class="stat-row">
+      <div class="stat-card"><div class="num" id="statTotal">—</div><div class="label">Opportunities Tracked</div></div>
+      <div class="stat-card"><div class="num forest" id="statHigh">—</div><div class="label">High Priority</div></div>
+      <div class="stat-card"><div class="num gold" id="statValue">—</div><div class="label">Est. Annual Revenue (Active)</div></div>
+      <div class="stat-card"><div class="num" id="statContacts">—</div><div class="label">Contacts on File</div></div>
+    </div>
+    <h3 style="font-size:19px; margin-bottom:14px;">Latest Opportunities</h3>
+    <div class="card-list" id="overviewList"></div>
+  </div>
+
+  <div class="view" id="view-pipeline">
+    <h2 class="section-title">RLP Pipeline</h2>
+    <div class="section-sub">Every solicitation identified, most recent first</div>
+    <div class="card-list" id="pipelineList"></div>
+  </div>
+
+  <div class="view" id="view-buildings">
+    <h2 class="section-title">Candidate Buildings</h2>
+    <div class="section-sub">Grouped by opportunity, with owner &amp; broker contact status</div>
+    <div id="buildingsFilterBanner"></div>
+    <div class="card-list" id="buildingsList"></div>
+  </div>
+
+  <div class="view" id="view-contacts">
+    <h2 class="section-title">Contact Directory</h2>
+    <div class="section-sub">Owners, brokers, and market contacts — deduplicated</div>
+    <div class="filters">
+      <input type="text" id="contactSearch" placeholder="Search name, company, or market…">
+      <select id="contactTypeFilter">
+        <option value="">All types</option>
+        <option value="Owner">Owner</option>
+        <option value="Broker">Broker</option>
+      </select>
+    </div>
+    <table>
+      <thead><tr><th>Name</th><th>Company</th><th>Market</th><th>Type</th><th>Email</th><th>Phone</th><th>Linked Opportunities</th></tr></thead>
+      <tbody id="contactsBody"></tbody>
+    </table>
+  </div>
+
+</div>
+
+<script>
+/* ============================================================ CONFIG ============================================================ */
+const SHEET_ID = "1MbEVAtTwuUoQsMQ2xT_6UuKnPX4_soQLIttaByWVVXk";
+const API_KEY = "AIzaSyD3l9FesyfenesUR0YMGoyEqirTvfy5Cdg";
+const TABS = { rlpLog: "RLP Log", buildings: "Buildings", contacts: "Contacts", outreach: "Outreach Log" };
+const REFRESH_MS = 5 * 60 * 1000;
+const API_BASE = "https://blackgate-backend.vercel.app";
+
+async function fetchTab(sheetName) {
+  const range = encodeURIComponent(`${sheetName}!A1:ZZ20000`);
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/${range}?key=${API_KEY}`;
+  const res = await fetch(url, { cache: 'no-store' });
+  if (!res.ok) { const body = await res.text().catch(() => ''); throw new Error(`Could not load "${sheetName}" (${res.status}): ${body.slice(0,200)}`); }
+  const data = await res.json();
+  const rows = data.values || [];
+  if (!rows.length) return [];
+  const header = rows[0].map(h => (h || '').trim());
+  return rows.slice(1).filter(r => r.some(c => c && c.toString().trim() !== '')).map(r => {
+    const obj = {}; header.forEach((h, idx) => { obj[h] = r[idx] !== undefined ? r[idx] : ''; }); return obj;
+  });
+}
+
+/* ---------- Helpers ---------- */
+function safeJSON(str) { try { return JSON.parse(str); } catch { return null; } }
+function esc(s) { return (s || '').toString().replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m])); }
+function pursuitBadgeClass(score) { if (score === 'High') return 'badge-high'; if (score === 'Medium') return 'badge-medium'; return 'badge-pass'; }
+function moneyToNumber(s) { if (!s) return 0; return parseFloat(s.replace(/[^0-9.]/g, '')) || 0; }
+function formatMoney(n) { if (n >= 1000000) return `$${(n/1000000).toFixed(2)}M`; if (n >= 1000) return `$${Math.round(n/1000).toLocaleString()}K`; return `$${Math.round(n).toLocaleString()}`; }
+function formatDateTime(raw) {
+  if (!raw) return '—';
+  const d = new Date(raw);
+  if (isNaN(d.getTime())) return raw;
+  const datePart = d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  if (!/T\d{2}:\d{2}/.test(raw)) return datePart;
+  return `${datePart} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+}
+function mapsLink(address) { return address ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(address)}` : ''; }
+function isUnknownName(name) { return !name || name.trim() === '' || name.startsWith('Unknown'); }
+function findReq(analysis, key) { const hit = (analysis?.key_requirements || []).find(r => r.key === key); return hit ? hit.value : '—'; }
+function bulletList(items) {
+  const arr = (items || []).filter(Boolean);
+  if (!arr.length) return '';
+  return `<ul class="blt">${arr.map(i => `<li>${esc(i)}</li>`).join('')}</ul>`;
+}
+
+/* ---------- State ---------- */
+let DATA = { rlpLog: [], buildings: [], contacts: [], outreach: [] };
+let buildingsFilterRlpId = null;
+
+async function loadAll() {
+  setStatus('loading', 'Loading pipeline data…');
+  try {
+    const [rlpLog, buildings, contacts, outreach] = await Promise.all([fetchTab(TABS.rlpLog), fetchTab(TABS.buildings), fetchTab(TABS.contacts), fetchTab(TABS.outreach)]);
+    DATA = { rlpLog, buildings, contacts, outreach };
+    renderOverview(); renderPipeline(); renderBuildings(); renderContacts();
+    setStatus('ok', `Updated ${new Date().toLocaleTimeString()}`);
+  } catch (err) {
+    console.error(err);
+    setStatus('error', 'Could not load data — check sheet sharing settings');
+  }
+}
+function setStatus(state, text) {
+  const dot = document.getElementById('statusDot');
+  dot.className = 'dot' + (state === 'loading' ? ' loading' : state === 'error' ? ' error' : '');
+  document.getElementById('statusText').textContent = text;
+}
+
+/* ---------- Cross-linking helpers ---------- */
+function buildingsForRlp(rlpId) { return DATA.buildings.filter(b => b['RLP ID'] === rlpId); }
+function rlpById(rlpId) { return DATA.rlpLog.find(r => r['Solicitation ID'] === rlpId); }
+function contactLinkedRlps(contact) {
+  const nameLower = (contact['Name'] || '').toLowerCase();
+  const rlpIds = new Set();
+  DATA.buildings.forEach(b => {
+    if ((b['Owner Name'] || '').toLowerCase() === nameLower || (b['Broker Name'] || '').toLowerCase() === nameLower) {
+      if (b['RLP ID']) rlpIds.add(b['RLP ID']);
+    }
+  });
+  DATA.outreach.forEach(o => {
+    if ((o['Contact'] || '').toLowerCase() === nameLower && o['RLP']) rlpIds.add(o['RLP']);
+  });
+  return [...rlpIds];
+}
+
+function switchTab(view) {
+  document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.view === view));
+  document.querySelectorAll('.view').forEach(v => v.classList.toggle('active', v.id === 'view-' + view));
+}
+function goToRlp(rlpId) {
+  switchTab('pipeline');
+  setTimeout(() => {
+    const card = document.querySelector(`.card[data-rlp-id="${CSS.escape(rlpId)}"]`);
+    if (card) { card.classList.add('open', 'flash'); card.scrollIntoView({ behavior: 'smooth', block: 'start' }); setTimeout(() => card.classList.remove('flash'), 1500); }
+  }, 30);
+}
+function goToBuildingsForRlp(rlpId) {
+  buildingsFilterRlpId = rlpId;
+  switchTab('buildings');
+  renderBuildings();
+}
+window.goToRlp = goToRlp;
+window.goToBuildingsForRlp = goToBuildingsForRlp;
+window.clearBuildingsFilter = () => { buildingsFilterRlpId = null; renderBuildings(); };
+
+/* ---------- Overview ---------- */
+function renderOverview() {
+  const rows = DATA.rlpLog;
+  const active = rows.filter(r => r['Status'] !== 'Archived');
+  const high = rows.filter(r => r['Pursuit Score'] === 'High');
+  const totalValue = active.reduce((sum, r) => sum + moneyToNumber(r['Blackgate Annual']), 0);
+  document.getElementById('statTotal').textContent = rows.length;
+  document.getElementById('statHigh').textContent = high.length;
+  document.getElementById('statValue').textContent = formatMoney(totalValue);
+  document.getElementById('statContacts').textContent = DATA.contacts.length;
+  const sorted = [...rows].sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || '')).slice(0, 6);
+  const list = document.getElementById('overviewList');
+  list.innerHTML = sorted.length ? sorted.map(r => rlpCard(r)).join('') : emptyState('No opportunities yet', 'New RLPs will appear here as the pipeline finds them.');
+  attachCardToggles(list);
+}
+
+/* ---------- Pipeline ---------- */
+function renderPipeline() {
+  const rows = [...DATA.rlpLog].sort((a, b) => (b['Date'] || '').localeCompare(a['Date'] || ''));
+  const list = document.getElementById('pipelineList');
+  if (!rows.length) { list.innerHTML = emptyState('No opportunities yet', 'Run the ingest workflow to populate the pipeline.'); return; }
+  const groups = [{ key: 'High', label: 'High Priority', cls: 'group-high' }, { key: 'Medium', label: 'Medium Priority', cls: 'group-medium' }, { key: 'Pass', label: 'Pass / Archived', cls: 'group-pass' }];
+  let html = '';
+  groups.forEach(g => {
+    const groupRows = rows.filter(r => r['Pursuit Score'] === g.key);
+    if (!groupRows.length) return;
+    html += `<div class="group-header ${g.cls}"><span>${esc(g.label)}</span><span class="group-count">${groupRows.length}</span></div>`;
+    html += `<div class="card-list" style="margin-bottom:28px;">${groupRows.map(r => rlpCard(r)).join('')}</div>`;
+  });
+  list.innerHTML = html;
+  attachCardToggles(list);
+}
+
+function rlpCard(r) {
+  const analysis = safeJSON(r['Raw JSON']) || {};
+  const badge = pursuitBadgeClass(r['Pursuit Score']);
+  const sf = findReq(analysis, 'ABOA SF');
+  const term = findReq(analysis, 'Lease term');
+  const samUrl = r['Notes'] || '';
+  const rlpId = r['Solicitation ID'];
+  const buildings = buildingsForRlp(rlpId);
+  const buildingLines = buildings.map(b => {
+    const noContact = isUnknownName(b['Owner Name']) && isUnknownName(b['Broker Name']);
+    return `<li>${esc(b['Building Name'])} — ${esc(b['Address'])}${noContact ? ' <em style="color:var(--danger); font-style:italic;">(needs contact research)</em>' : ''}</li>`;
+  }).join('');
+
+  return `
+    <div class="card" data-rlp-id="${esc(rlpId)}">
+      <div class="card-head" data-toggle>
+        <div class="card-head-main">
+          <h3 class="card-title">${esc(r['Title'] || rlpId)}</h3>
+          <div class="card-meta"><span>${esc(r['Location'])}</span><span>·</span><span class="mono">${esc(rlpId)}</span><span>·</span><span>${esc(sf)}</span></div>
+        </div>
+        <div class="card-head-right">
+          <span class="badge ${badge}">${esc(r['Pursuit Score'])}</span>
+          <select class="status-select" onclick="event.stopPropagation()" onchange="changeStatus('${esc(rlpId)}', this.value, this)">
+            ${STATUS_OPTIONS.map(s => `<option value="${s}" ${s === r['Status'] ? 'selected' : ''}>${s}</option>`).join('')}
+          </select>
+          <span class="chevron">▸</span>
+        </div>
+      </div>
+      <div class="card-body">
+        ${analysis.quick_take ? `<div class="quick-take">${esc(analysis.quick_take)}</div>` : ''}
+        <div class="kv-grid">
+          <div class="kv"><div class="k">Pursuit Type</div><div class="v">${esc(r['Pursuit Type'])}</div></div>
+          <div class="kv"><div class="k">Lease Term</div><div class="v">${esc(term)}</div></div>
+          <div class="kv"><div class="k">Logged</div><div class="v">${esc(formatDateTime(r['Date']))}</div></div>
+          <div class="kv"><div class="k">Status</div><div class="v">${esc(r['Status'])}</div></div>
+        </div>
+        <div class="fin-row">
+          <div class="fin-box"><div class="k">GSA Annual Rent</div><div class="v">${esc(r['GSA Annual Rent'] || '—')}</div></div>
+          <div class="fin-box"><div class="k">Blackgate Annual</div><div class="v">${esc(r['Blackgate Annual'] || '—')}</div></div>
+          <div class="fin-box"><div class="k">Firm Term Total</div><div class="v">${esc(r['Firm Term Total'] || '—')}</div></div>
+        </div>
+        <div class="two-col">
+          <div>
+            ${analysis.agency_snapshot?.length ? `<div class="subhead">Agency Snapshot</div>${bulletList(analysis.agency_snapshot)}` : ''}
+            ${analysis.risks?.length ? `<div class="subhead">Risks</div>${bulletList(analysis.risks)}` : ''}
+          </div>
+          <div>
+            ${analysis.action_items?.length ? `<div class="subhead">Action Items</div>${bulletList(analysis.action_items)}` : ''}
+          </div>
+        </div>
+        ${buildingLines ? `<div class="subhead">Candidate Buildings (${buildings.length})</div><ul class="blt">${buildingLines}</ul>` : ''}
+        ${analysis.narrative ? `<div class="subhead">Additional Context</div><div class="narrative-text">${esc(analysis.narrative)}</div>` : ''}
+        <div class="links-row">
+          ${buildings.length ? `<span class="link-pill solid" onclick="goToBuildingsForRlp('${esc(rlpId)}')">View Candidate Buildings ↓</span>` : ''}
+          <span class="link-pill" onclick="readFullRlpDocs('${esc(rlpId)}', this)">Read Full RLP Docs</span>
+          ${samUrl ? `<a class="link-pill" href="${esc(samUrl)}" target="_blank" rel="noopener">SAM.gov Listing ↗</a>` : ''}
+        </div>
+      </div>
+    </div>`;
+}
+
+/* ---------- Buildings ---------- */
+function renderBuildings() {
+  const banner = document.getElementById('buildingsFilterBanner');
+  if (buildingsFilterRlpId) {
+    const rlp = rlpById(buildingsFilterRlpId);
+    banner.innerHTML = `<div class="filter-banner"><span>Showing buildings for: <strong>${esc(rlp ? (rlp['Title'] || buildingsFilterRlpId) : buildingsFilterRlpId)}</strong></span><button onclick="clearBuildingsFilter()">Show All</button></div>`;
+  } else banner.innerHTML = '';
+
+  const groups = {};
+  DATA.buildings.forEach(b => {
+    const key = b['RLP ID'] || '—';
+    if (buildingsFilterRlpId && key !== buildingsFilterRlpId) return;
+    if (!groups[key]) groups[key] = [];
+    groups[key].push(b);
+  });
+  const list = document.getElementById('buildingsList');
+  const keys = Object.keys(groups);
+  if (!keys.length) { list.innerHTML = emptyState('No buildings found', 'Candidate buildings appear here once an RLP is analyzed.'); return; }
+
+  list.innerHTML = keys.map(rlpId => {
+    const rlp = rlpById(rlpId);
+    const title = rlp ? (rlp['Title'] || rlpId) : rlpId;
+    const location = rlp ? rlp['Location'] : '';
+    const buildingsHtml = groups[rlpId].map(b => buildingSub(b)).join('');
+    return `
+      <div class="card">
+        <div class="card-head" data-toggle>
+          <div class="card-head-main">
+            <h3 class="card-title">${esc(title)}</h3>
+            <div class="card-meta"><span>${esc(location)}</span><span>·</span><span class="mono">${esc(rlpId)}</span><span>·</span><span>${groups[rlpId].length} candidate${groups[rlpId].length > 1 ? 's' : ''}</span></div>
+          </div>
+          <div class="card-head-right"><span class="chevron">▸</span></div>
+        </div>
+        <div class="card-body">
+          <div class="links-row" style="margin-top:0; margin-bottom:16px;"><span class="link-pill solid" onclick="goToRlp('${esc(rlpId)}')">View Full Opportunity ↗</span></div>
+          ${buildingsHtml}
+        </div>
+      </div>`;
+  }).join('');
+  attachCardToggles(list);
+}
+
+function buildingSub(b) {
+  const ownerUnknown = isUnknownName(b['Owner Name']);
+  const brokerUnknown = isUnknownName(b['Broker Name']);
+  const statusBadge = /ready/i.test(b['Status']) ? 'badge-ready' : /sent/i.test(b['Status']) ? 'badge-sent' : 'badge-needs';
+  return `
+    <div class="building-sub">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px;">
+        <div>
+          <div style="font-size:15.5px; font-weight:600;">${esc(b['Rank'] ? b['Rank'] + '. ' : '')}${esc(b['Building Name'])}</div>
+          <div class="cell-muted" style="margin-top:2px;">${b['Address'] ? `<a href="${mapsLink(b['Address'])}" target="_blank" rel="noopener" style="color:inherit; text-decoration:underline; text-decoration-color:var(--line);">${esc(b['Address'])}</a>` : esc(b['Address'])} · ${esc(b['Type'])}</div>
+        </div>
+        <span class="badge ${statusBadge}">${esc(b['Status'] || '—')}</span>
+      </div>
+      <div class="contact-pair">
+        <div class="contact-box">
+          <div class="role">Owner</div>
+          <div class="name ${ownerUnknown ? 'unknown' : ''}">${esc(b['Owner Name'] || 'Not identified')}</div>
+          ${!ownerUnknown ? `<div class="detail">${esc(b['Owner Email'] || 'no email found')} ${b['Owner Phone'] ? '· ' + esc(b['Owner Phone']) : ''}</div>` : ''}
+        </div>
+        <div class="contact-box">
+          <div class="role">Broker</div>
+          <div class="name ${brokerUnknown ? 'unknown' : ''}">${esc(b['Broker Name'] || 'Not identified')}</div>
+          ${!brokerUnknown ? `<div class="detail">${esc(b['Broker Email'] || 'no email found')} ${b['Broker Phone'] ? '· ' + esc(b['Broker Phone']) : ''}</div>` : ''}
+        </div>
+      </div>
+      ${(b['Owner Email'] || b['Broker Email']) ? `<div class="links-row" style="margin-top:10px;"><span class="link-pill" onclick="toggleOutreachPanel('${esc(b['RLP ID'])}','${esc(b['Building Name']).replace(/'/g,"\\'")}', this)">Send Outreach</span></div>` : ''}
+    </div>`;
+}
+
+/* ---------- Contacts ---------- */
+function renderContacts() { applyContactFilters(); }
+function applyContactFilters() {
+  const q = (document.getElementById('contactSearch').value || '').toLowerCase();
+  const type = document.getElementById('contactTypeFilter').value;
+  const rows = DATA.contacts.filter(c => {
+    const matchesQ = !q || [c['Name'], c['Company'], c['Market']].some(v => (v || '').toLowerCase().includes(q));
+    const matchesType = !type || c['Type'] === type;
+    return matchesQ && matchesType;
+  });
+  const body = document.getElementById('contactsBody');
+  if (!rows.length) { body.innerHTML = `<tr><td colspan="7" style="text-align:center; color:var(--muted); padding:32px;">No contacts match this filter.</td></tr>`; return; }
+  body.innerHTML = rows.map(c => {
+    const linked = contactLinkedRlps(c);
+    const pills = linked.map(id => {
+      const rlp = rlpById(id);
+      const label = rlp ? (rlp['Title'] || id) : id;
+      return `<span class="rlp-pill" onclick="goToRlp('${esc(id)}')">${esc(label.length > 24 ? label.slice(0,22)+'…' : label)}</span>`;
+    }).join('') || '<span class="cell-muted">—</span>';
+    return `<tr>
+      <td>${esc(c['Name'])}</td><td>${esc(c['Company'])}</td><td>${esc(c['Market'])}</td><td>${esc(c['Type'])}</td>
+      <td class="cell-muted">${esc(c['Email'] || '—')}</td><td class="cell-muted">${esc(c['Phone'] || '—')}</td>
+      <td>${pills}</td>
+    </tr>`;
+  }).join('');
+}
+
+/* ---------- Shared UI ---------- */
+function emptyState(title, sub) { return `<div class="empty-state"><div class="display">${esc(title)}</div><div>${esc(sub)}</div></div>`; }
+function attachCardToggles(container) { container.querySelectorAll('[data-toggle]').forEach(head => head.addEventListener('click', () => head.closest('.card').classList.toggle('open'))); }
+
+document.querySelectorAll('.tab').forEach(tab => tab.addEventListener('click', () => switchTab(tab.dataset.view)));
+document.getElementById('refreshBtn').addEventListener('click', loadAll);
+document.getElementById('contactSearch').addEventListener('input', applyContactFilters);
+document.getElementById('contactTypeFilter').addEventListener('change', applyContactFilters);
+
+/* ============================================================ AUTH ============================================================ */
+function getToken() { return localStorage.getItem('bg_token'); }
+function setToken(t) { localStorage.setItem('bg_token', t); }
+function clearToken() { localStorage.removeItem('bg_token'); }
+
+async function doLogin() {
+  const pw = document.getElementById('authPassword').value;
+  const errEl = document.getElementById('authError');
+  errEl.textContent = '';
+  if (!pw) { errEl.textContent = 'Enter the team password.'; return; }
+  try {
+    const res = await fetch(`${API_BASE}/api/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ password: pw }),
+    });
+    const data = await res.json();
+    if (!res.ok) { errEl.textContent = data.error || 'Login failed.'; return; }
+    setToken(data.token);
+    document.getElementById('authOverlay').style.display = 'none';
+    loadAll();
+  } catch (err) {
+    errEl.textContent = 'Could not reach the backend — check your connection.';
+  }
+}
+document.getElementById('authPassword')?.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+window.doLogin = doLogin;
+
+/** Wrapper for authenticated backend calls. On 401, boots back to login. */
+async function apiFetch(path, options = {}) {
+  const token = getToken();
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) },
+  });
+  if (res.status === 401) {
+    clearToken();
+    document.getElementById('authOverlay').style.display = 'flex';
+    throw new Error('Session expired — please sign in again.');
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+if (!getToken()) {
+  document.getElementById('authOverlay').style.display = 'flex';
+} else {
+  document.getElementById('authOverlay').style.display = 'none';
+}
+
+/* ============================================================ MODAL ============================================================ */
+function openModal(title, bodyHtml) {
+  document.getElementById('modalTitle').textContent = title;
+  document.getElementById('modalBody').innerHTML = bodyHtml;
+  document.getElementById('modalBackdrop').classList.remove('hidden');
+}
+function closeModal() { document.getElementById('modalBackdrop').classList.add('hidden'); }
+window.closeModal = closeModal;
+
+/* ============================================================ STATUS CHANGE ============================================================ */
+const STATUS_OPTIONS = ['New', 'In Progress', 'Deal Closed', 'Archived'];
+async function changeStatus(rlpId, newStatus, selectEl) {
+  selectEl.disabled = true;
+  try {
+    await apiFetch('/api/status', { method: 'POST', body: JSON.stringify({ rlpId, status: newStatus }) });
+    const row = DATA.rlpLog.find(r => r['Solicitation ID'] === rlpId);
+    if (row) row['Status'] = newStatus;
+  } catch (err) {
+    alert(`Could not update status: ${err.message}`);
+  } finally {
+    selectEl.disabled = false;
+  }
+}
+window.changeStatus = changeStatus;
+
+/* ============================================================ SEND OUTREACH ============================================================ */
+function parseDraft(raw) {
+  if (!raw) return { subject: '', body: '' };
+  const m = raw.match(/^SUBJECT:\s*(.*?)\n\n([\s\S]*)$/);
+  return m ? { subject: m[1].trim(), body: m[2].trim() } : { subject: '', body: raw };
+}
+
+function toggleOutreachPanel(rlpId, buildingName, btn) {
+  const panelId = `outreach-${CSS.escape(rlpId)}-${CSS.escape(buildingName)}`.replace(/[^a-zA-Z0-9-]/g, '_');
+  const existing = document.getElementById(panelId);
+  if (existing) { existing.remove(); btn.textContent = 'Send Outreach'; return; }
+
+  const b = DATA.buildings.find(x => x['RLP ID'] === rlpId && x['Building Name'] === buildingName);
+  const ownerDraft = parseDraft(b['Owner Email Draft']);
+  const brokerDraft = parseDraft(b['Broker Email Draft']);
+  const hasOwnerEmail = !!b['Owner Email'];
+  const hasBrokerEmail = !!b['Broker Email'];
+
+  const panel = document.createElement('div');
+  panel.className = 'outreach-panel';
+  panel.id = panelId;
+  panel.innerHTML = `
+    ${hasOwnerEmail ? `
+    <div class="outreach-field">
+      <label><input type="checkbox" id="${panelId}-owner-chk" checked> Send to Owner — ${esc(b['Owner Email'])}</label>
+      <input type="text" id="${panelId}-owner-subject" value="${esc(ownerDraft.subject)}">
+      <textarea id="${panelId}-owner-body">${esc(ownerDraft.body)}</textarea>
+    </div>` : `<div class="outreach-field"><label>Owner — no email on file, cannot send</label></div>`}
+    ${hasBrokerEmail ? `
+    <div class="outreach-field">
+      <label><input type="checkbox" id="${panelId}-broker-chk" checked> Send to Broker — ${esc(b['Broker Email'])}</label>
+      <input type="text" id="${panelId}-broker-subject" value="${esc(brokerDraft.subject)}">
+      <textarea id="${panelId}-broker-body">${esc(brokerDraft.body)}</textarea>
+    </div>` : `<div class="outreach-field"><label>Broker — no email on file, cannot send</label></div>`}
+    <div class="modal-actions">
+      <button class="btn primary" onclick="submitOutreach('${esc(rlpId)}','${esc(buildingName).replace(/'/g,"\\'")}','${panelId}', this)">Send Selected</button>
+    </div>
+    <div class="msg-ok" id="${panelId}-msg"></div>
+  `;
+  btn.closest('.building-sub').appendChild(panel);
+  btn.textContent = 'Hide Panel';
+}
+window.toggleOutreachPanel = toggleOutreachPanel;
+
+async function submitOutreach(rlpId, buildingName, panelId, btn) {
+  const targets = [];
+  const ownerChk = document.getElementById(`${panelId}-owner-chk`);
+  if (ownerChk && ownerChk.checked) {
+    targets.push({ type: 'owner', subject: document.getElementById(`${panelId}-owner-subject`).value, body: document.getElementById(`${panelId}-owner-body`).value });
+  }
+  const brokerChk = document.getElementById(`${panelId}-broker-chk`);
+  if (brokerChk && brokerChk.checked) {
+    targets.push({ type: 'broker', subject: document.getElementById(`${panelId}-broker-subject`).value, body: document.getElementById(`${panelId}-broker-body`).value });
+  }
+  if (!targets.length) { alert('Select at least one recipient.'); return; }
+
+  btn.disabled = true;
+  const msgEl = document.getElementById(`${panelId}-msg`);
+  try {
+    const result = await apiFetch('/api/send-outreach', { method: 'POST', body: JSON.stringify({ rlpId, buildingName, targets }) });
+    const sentCount = result.results.filter(r => r.sent).length;
+    msgEl.className = 'msg-ok';
+    msgEl.textContent = `Sent ${sentCount} of ${targets.length}. Reloading…`;
+    setTimeout(loadAll, 1200);
+  } catch (err) {
+    msgEl.className = 'msg-err';
+    msgEl.textContent = err.message;
+    btn.disabled = false;
+  }
+}
+window.submitOutreach = submitOutreach;
+
+/* ============================================================ SUBMIT NEW RLP ============================================================ */
+function openNewRlpModal() {
+  openModal('Submit RLP for Analysis', `
+    <p style="font-size:13px; color:var(--muted); margin-top:0;">Paste the full solicitation text — description, requirements, contact info, anything available. This runs the same web-search-grounded analysis as the automated pipeline.</p>
+    <textarea id="newRlpText" style="width:100%; min-height:220px;" placeholder="Paste RLP text here…"></textarea>
+    <div class="modal-actions">
+      <button class="btn" onclick="closeModal()">Cancel</button>
+      <button class="btn primary" id="newRlpSubmitBtn" onclick="submitNewRlp()">Run Analysis</button>
+    </div>
+    <div id="newRlpMsg"></div>
+  `);
+}
+window.openNewRlpModal = openNewRlpModal;
+
+async function submitNewRlp(forceMerge) {
+  const btn = document.getElementById('newRlpSubmitBtn');
+  const msgEl = document.getElementById('newRlpMsg');
+  const text = document.getElementById('newRlpText')?.value || document.getElementById('newRlpText_hidden')?.value;
+  if (!text || text.trim().length < 20) { msgEl.innerHTML = `<div class="msg-err">Paste more of the RLP text — that's too short to analyze.</div>`; return; }
+
+  btn.disabled = true;
+  msgEl.innerHTML = `<div style="font-size:12.5px; color:var(--muted); margin-top:10px;">Running analysis — this can take 30-90 seconds while it searches for real contacts…</div>`;
+  try {
+    const result = await apiFetch('/api/analyze', { method: 'POST', body: JSON.stringify({ rlpText: text, forceMerge: !!forceMerge }) });
+
+    if (result.duplicate) {
+      msgEl.innerHTML = `
+        <div style="background:var(--amber-soft); padding:12px 14px; border-radius:5px; margin-top:12px; font-size:13px;">
+          <strong>${esc(result.rlpId)}</strong> is already in the pipeline. This analysis ran fresh anyway — want to push the new findings into the existing deal (updated financials, updated intel)? The row won't be duplicated.
+        </div>
+        <textarea id="newRlpText_hidden" style="display:none;">${esc(text)}</textarea>
+        <div class="modal-actions">
+          <button class="btn" onclick="closeModal()">Discard</button>
+          <button class="btn primary" onclick="submitNewRlp(true)">Push New Intel</button>
+        </div>`;
+      btn.style.display = 'none';
+      return;
+    }
+
+    msgEl.innerHTML = `<div class="msg-ok">${result.merged ? 'Intel merged into existing deal.' : 'New opportunity logged.'} (${esc(result.rlpId)}) Reloading…</div>`;
+    setTimeout(() => { closeModal(); loadAll(); }, 1200);
+  } catch (err) {
+    msgEl.innerHTML = `<div class="msg-err">${esc(err.message)}</div>`;
+    btn.disabled = false;
+  }
+}
+window.submitNewRlp = submitNewRlp;
+
+/* ============================================================ READ FULL RLP DOCS ============================================================ */
+async function readFullRlpDocs(rlpId, btn) {
+  const originalText = btn.textContent;
+  btn.textContent = 'Reading documents…';
+  btn.style.pointerEvents = 'none';
+  try {
+    const result = await apiFetch('/api/read-docs', { method: 'POST', body: JSON.stringify({ rlpId }) });
+    if (result.noDocs) {
+      alert(result.message);
+    } else {
+      alert(`Analysis refreshed from full RLP documents.${result.newBuildingsAdded ? ` ${result.newBuildingsAdded} new building(s) found and added.` : ''}`);
+      loadAll();
+    }
+  } catch (err) {
+    alert(`Could not read documents: ${err.message}`);
+  } finally {
+    btn.textContent = originalText;
+    btn.style.pointerEvents = '';
+  }
+}
+window.readFullRlpDocs = readFullRlpDocs;
+
+loadAll();
+setInterval(loadAll, REFRESH_MS);
+</script>
+</body>
+</html>
