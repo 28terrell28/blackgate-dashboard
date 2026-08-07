@@ -180,6 +180,50 @@
   .detail-section { background: var(--surface-2); border: 1px solid var(--line); border-radius: 8px; padding: 22px 26px; box-shadow: var(--shadow); margin-bottom: 18px; }
   .detail-section h3 { font-size: 18px; margin: 0 0 14px; }
 
+  /* ---------- Assistant, Tasks, Notes ---------- */
+  .assistant-section { background: var(--ink); border-radius: 8px; padding: 24px 26px; margin-bottom: 18px; color: var(--surface); }
+  .assistant-section h3 { color: var(--gold-soft); font-size: 18px; margin: 0 0 4px; }
+  .assistant-sub { font-family: 'DM Mono', monospace; font-size: 10.5px; color: rgba(245,244,240,0.5); text-transform: uppercase; letter-spacing: 0.06em; margin-bottom: 16px; }
+  .assistant-ask-row { display: flex; gap: 8px; margin-bottom: 16px; }
+  .assistant-ask-row input { flex: 1; font-family: 'DM Sans', sans-serif; font-size: 13.5px; padding: 9px 12px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.15); background: rgba(255,255,255,0.06); color: var(--surface); }
+  .assistant-ask-row input::placeholder { color: rgba(245,244,240,0.4); }
+  .assistant-ask-row button { font-family: 'DM Mono', monospace; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; padding: 9px 18px; border-radius: 5px; border: none; background: var(--gold); color: var(--ink); font-weight: 600; cursor: pointer; }
+  .assistant-ask-row button:hover { opacity: 0.9; }
+  .assistant-block { margin-top: 14px; }
+  .assistant-block .lbl { font-family: 'DM Mono', monospace; font-size: 10px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--gold-soft); margin-bottom: 6px; }
+  .assistant-block p { font-size: 14px; line-height: 1.6; margin: 0; color: rgba(245,244,240,0.92); }
+  .assistant-action { display: flex; gap: 10px; align-items: flex-start; padding: 10px 0; border-top: 1px solid rgba(255,255,255,0.08); }
+  .assistant-action:first-child { border-top: none; }
+  .assistant-prio { font-family: 'DM Mono', monospace; font-size: 9px; text-transform: uppercase; padding: 2px 8px; border-radius: 10px; flex-shrink: 0; margin-top: 2px; }
+  .assistant-prio.high { background: var(--danger-soft); color: #e8998c; }
+  .assistant-prio.medium { background: var(--amber-soft); color: var(--gold-soft); }
+  .assistant-prio.low { background: rgba(255,255,255,0.1); color: rgba(245,244,240,0.6); }
+  .assistant-action-text { font-size: 13.5px; }
+  .assistant-action-why { font-size: 12px; color: rgba(245,244,240,0.55); margin-top: 2px; }
+  .assistant-add-task { font-family: 'DM Mono', monospace; font-size: 9.5px; text-transform: uppercase; background: none; border: 1px solid rgba(255,255,255,0.2); color: rgba(245,244,240,0.7); border-radius: 12px; padding: 2px 9px; cursor: pointer; flex-shrink: 0; margin-top: 2px; }
+  .assistant-add-task:hover { border-color: var(--gold-soft); color: var(--gold-soft); }
+  .assistant-risk { font-size: 13px; padding: 4px 0; color: #e8998c; }
+  .assistant-loading { font-size: 13px; color: rgba(245,244,240,0.6); }
+
+  .task-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--line); }
+  .task-row:last-child { border-bottom: none; }
+  .task-row input[type=checkbox] { margin-top: 3px; cursor: pointer; }
+  .task-row.done .task-text { text-decoration: line-through; color: var(--muted); }
+  .task-text { font-size: 13.5px; flex: 1; }
+  .task-meta { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); }
+  .add-task-row { display: flex; gap: 8px; margin-top: 12px; }
+  .add-task-row input[type=text] { flex: 1; font-size: 13px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
+  .add-task-row input[type=date] { font-size: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
+  .add-task-row select { font-size: 12px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 4px; }
+
+  .note-row { padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .note-row:last-child { border-bottom: none; }
+  .note-row.ai .note-author { color: var(--gold); }
+  .note-meta { font-family: 'DM Mono', monospace; font-size: 10px; color: var(--muted); margin-bottom: 4px; }
+  .note-author { font-weight: 600; }
+  .note-text { font-size: 13.5px; line-height: 1.5; white-space: pre-wrap; }
+  .add-note-row textarea { width: 100%; font-family: 'DM Sans', sans-serif; font-size: 13.5px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 5px; min-height: 70px; margin-bottom: 8px; }
+
   @media (max-width: 900px) {
     .stat-row { grid-template-columns: repeat(2, 1fr); }
     .fin-row { grid-template-columns: 1fr; }
@@ -686,6 +730,16 @@ function renderDetailView(rlpId) {
       </div>
     </div>
 
+    <div class="assistant-section" id="assistantSection">
+      <h3>Deal Assistant</h3>
+      <div class="assistant-sub">GSA leasing expert · Reads everything about this deal</div>
+      <div class="assistant-ask-row">
+        <input type="text" id="assistantQuestion" placeholder="Ask anything about this deal — e.g. 'how should we structure the BAFO?'">
+        <button onclick="askAssistant('${esc(rlpId)}')">Ask</button>
+      </div>
+      <div id="assistantOutput"></div>
+    </div>
+
     <div class="detail-section">
       <h3>Candidate Buildings (${buildings.length})</h3>
       ${buildings.length ? buildings.map(b => buildingSub(b)).join('') : '<div class="cell-muted">None logged yet.</div>'}
@@ -697,7 +751,30 @@ function renderDetailView(rlpId) {
         ${linkedContacts.map(c => `<tr><td>${esc(c['Name'])}</td><td>${esc(c['Company'])}</td><td>${esc(c['Type'])}</td><td class="cell-muted">${esc(c['Email'] || '—')}</td><td class="cell-muted">${esc(c['Phone'] || '—')}</td></tr>`).join('')}
       </tbody></table>` : '<div class="cell-muted">No contacts linked to this opportunity yet.</div>'}
     </div>
+
+    <div class="detail-section">
+      <h3>Tasks</h3>
+      <div id="tasksList"><div class="cell-muted">Loading…</div></div>
+      <div class="add-task-row">
+        <input type="text" id="newTaskText" placeholder="New task…">
+        <select id="newTaskPriority"><option value="high">High</option><option value="medium" selected>Medium</option><option value="low">Low</option></select>
+        <input type="date" id="newTaskDue">
+        <button class="btn primary" onclick="addTask('${esc(rlpId)}')">Add</button>
+      </div>
+    </div>
+
+    <div class="detail-section">
+      <h3>Notes</h3>
+      <div class="add-note-row">
+        <textarea id="newNoteText" placeholder="Log a call summary, email update, or decision…"></textarea>
+        <button class="btn primary" onclick="addNote('${esc(rlpId)}')">Add Note</button>
+      </div>
+      <div id="notesList"><div class="cell-muted">Loading…</div></div>
+    </div>
   `;
+
+  loadTasks(rlpId);
+  loadNotes(rlpId);
 }
 
 async function toggleMilestone(rlpId, key, currentlyDone, el) {
@@ -719,6 +796,123 @@ async function toggleMilestone(rlpId, key, currentlyDone, el) {
   }
 }
 window.toggleMilestone = toggleMilestone;
+
+/* ============================================================ DEAL ASSISTANT ============================================================ */
+async function askAssistant(rlpId, question) {
+  const outputEl = document.getElementById('assistantOutput');
+  const q = question !== undefined ? question : document.getElementById('assistantQuestion').value;
+  outputEl.innerHTML = `<div class="assistant-loading">Reading the full deal — requirements, buildings, contacts, outreach history, notes — and thinking this through (10-30s)…</div>`;
+  try {
+    const result = await apiFetch('/api/assistant', { method: 'POST', body: JSON.stringify({ rlpId, question: q }) });
+    let html = '';
+    if (result.assessment) html += `<div class="assistant-block"><div class="lbl">Assessment</div><p>${esc(result.assessment)}</p></div>`;
+    if (result.answer) html += `<div class="assistant-block"><div class="lbl">Answer</div><p>${esc(result.answer)}</p></div>`;
+    if (result.recommended_actions?.length) {
+      html += `<div class="assistant-block"><div class="lbl">Recommended Next Actions</div>`;
+      html += result.recommended_actions.map(a => `
+        <div class="assistant-action">
+          <span class="assistant-prio ${esc(a.priority || 'medium')}">${esc(a.priority || 'medium')}</span>
+          <div style="flex:1;">
+            <div class="assistant-action-text">${esc(a.action)}</div>
+            ${a.why ? `<div class="assistant-action-why">${esc(a.why)}</div>` : ''}
+          </div>
+          <button class="assistant-add-task" onclick="addTaskFromAssistant('${esc(rlpId)}', '${esc(a.action).replace(/'/g,"\\'")}', '${esc(a.priority || 'medium')}')">+ Task</button>
+        </div>`).join('');
+      html += `</div>`;
+    }
+    if (result.risks?.length) {
+      html += `<div class="assistant-block"><div class="lbl">Risks</div>${result.risks.map(r => `<div class="assistant-risk">⚠ ${esc(r)}</div>`).join('')}</div>`;
+    }
+    outputEl.innerHTML = html || `<div class="cell-muted">No response.</div>`;
+    document.getElementById('assistantQuestion').value = '';
+    loadNotes(rlpId); // the assistant logs its assessment as a note
+  } catch (err) {
+    outputEl.innerHTML = `<div class="msg-err">Could not reach the assistant: ${esc(err.message)}</div>`;
+  }
+}
+window.askAssistant = askAssistant;
+
+async function addTaskFromAssistant(rlpId, taskText, priority) {
+  try {
+    await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ action: 'add', rlpId, task: taskText, priority, source: 'AI-suggested' }) });
+    loadTasks(rlpId);
+  } catch (err) {
+    alert(`Could not add task: ${err.message}`);
+  }
+}
+window.addTaskFromAssistant = addTaskFromAssistant;
+
+/* ============================================================ TASKS ============================================================ */
+async function loadTasks(rlpId) {
+  const el = document.getElementById('tasksList');
+  try {
+    const result = await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ action: 'list', rlpId }) });
+    const tasks = result.tasks || [];
+    if (!tasks.length) { el.innerHTML = `<div class="cell-muted">No tasks yet.</div>`; return; }
+    el.innerHTML = tasks.map(t => `
+      <div class="task-row ${t['Status'] === 'Done' ? 'done' : ''}">
+        <input type="checkbox" ${t['Status'] === 'Done' ? 'checked' : ''} onchange="toggleTask('${esc(rlpId)}', ${t.rowNumber}, this.checked)">
+        <div class="task-text">${esc(t['Task'])}</div>
+        <div class="task-meta">${esc(t['Priority'] || '')}${t['Due Date'] ? ' · due ' + esc(t['Due Date']) : ''}${t['Source'] === 'AI-suggested' ? ' · AI' : ''}</div>
+      </div>`).join('');
+  } catch (err) {
+    el.innerHTML = `<div class="msg-err">Could not load tasks: ${esc(err.message)}</div>`;
+  }
+}
+async function addTask(rlpId) {
+  const text = document.getElementById('newTaskText').value;
+  const priority = document.getElementById('newTaskPriority').value;
+  const due = document.getElementById('newTaskDue').value;
+  if (!text.trim()) return;
+  try {
+    await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ action: 'add', rlpId, task: text, priority, dueDate: due, source: 'Manual' }) });
+    document.getElementById('newTaskText').value = '';
+    document.getElementById('newTaskDue').value = '';
+    loadTasks(rlpId);
+  } catch (err) {
+    alert(`Could not add task: ${err.message}`);
+  }
+}
+window.addTask = addTask;
+async function toggleTask(rlpId, rowNumber, completed) {
+  try {
+    await apiFetch('/api/tasks', { method: 'POST', body: JSON.stringify({ action: 'toggle', rowNumber, completed }) });
+    loadTasks(rlpId);
+  } catch (err) {
+    alert(`Could not update task: ${err.message}`);
+  }
+}
+window.toggleTask = toggleTask;
+
+/* ============================================================ NOTES ============================================================ */
+async function loadNotes(rlpId) {
+  const el = document.getElementById('notesList');
+  if (!el) return;
+  try {
+    const result = await apiFetch('/api/notes', { method: 'POST', body: JSON.stringify({ action: 'list', rlpId }) });
+    const notes = result.notes || [];
+    if (!notes.length) { el.innerHTML = `<div class="cell-muted">No notes yet.</div>`; return; }
+    el.innerHTML = notes.map(n => `
+      <div class="note-row ${n['Type'] === 'AI Assessment' ? 'ai' : ''}">
+        <div class="note-meta"><span class="note-author">${esc(n['Author'])}</span> · ${esc(n['Type'])} · ${esc(formatDateTime(n['Date']))}</div>
+        <div class="note-text">${esc(n['Note'])}</div>
+      </div>`).join('');
+  } catch (err) {
+    el.innerHTML = `<div class="msg-err">Could not load notes: ${esc(err.message)}</div>`;
+  }
+}
+async function addNote(rlpId) {
+  const text = document.getElementById('newNoteText').value;
+  if (!text.trim()) return;
+  try {
+    await apiFetch('/api/notes', { method: 'POST', body: JSON.stringify({ action: 'add', rlpId, note: text, type: 'Update' }) });
+    document.getElementById('newNoteText').value = '';
+    loadNotes(rlpId);
+  } catch (err) {
+    alert(`Could not add note: ${err.message}`);
+  }
+}
+window.addNote = addNote;
 
 /* ---------- Shared UI ---------- */
 function emptyState(title, sub) { return `<div class="empty-state"><div class="display">${esc(title)}</div><div>${esc(sub)}</div></div>`; }
